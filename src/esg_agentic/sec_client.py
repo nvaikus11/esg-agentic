@@ -35,25 +35,63 @@ class SecClient:
             json.dump(data, f, indent=2)
         return data
 
+    @staticmethod
+    def _normalize_name(value: str) -> str:
+        value = value.lower()
+        value = re.sub(r"[^a-z0-9 ]", " ", value)
+        value = re.sub(r"\b(incorporated|inc|corp|corporation|llc|ltd|plc|co|company)\b", " ", value)
+        value = re.sub(r"\s+", " ", value)
+        return value.strip()
+
     def find_cik(self, company_name: str, ticker: Optional[str] = None) -> Optional[str]:
         data = self.load_company_tickers()
         companies = data.get("data", [])
         ticker = ticker.upper().strip() if ticker else None
-        name_norm = re.sub(r"[^a-z0-9]", "", company_name.lower())
+        name_norm = self._normalize_name(company_name)
 
         if ticker:
             for item in companies:
                 if item[2].upper() == ticker:
                     return str(item[0]).zfill(10)
 
-        best_match = None
+        # exact normalized match
         for item in companies:
-            candidate = re.sub(r"[^a-z0-9]", "", item[1].lower())
+            candidate = self._normalize_name(item[1])
             if candidate == name_norm:
-                best_match = str(item[0]).zfill(10)
-                break
+                return str(item[0]).zfill(10)
 
-        return best_match
+        # fuzzy match fallback
+        best_score = 0.0
+        best_cik = None
+        for item in companies:
+            candidate = self._normalize_name(item[1])
+            if not candidate:
+                continue
+            score = self._similarity(name_norm, candidate)
+            if score > best_score:
+                best_score = score
+                best_cik = str(item[0]).zfill(10)
+
+        if best_score >= 0.88:
+            return best_cik
+        return None
+
+    @staticmethod
+    def _similarity(a: str, b: str) -> float:
+        # lightweight token overlap + sequence similarity
+        if not a or not b:
+            return 0.0
+        a_set = set(a.split())
+        b_set = set(b.split())
+        if not a_set or not b_set:
+            return 0.0
+        jaccard = len(a_set & b_set) / max(1, len(a_set | b_set))
+        if jaccard >= 0.9:
+            return jaccard
+        # fallback to character-level similarity
+        from difflib import SequenceMatcher
+
+        return max(jaccard, SequenceMatcher(None, a, b).ratio())
 
     def get_submissions(self, cik: str) -> Dict:
         url = SUBMISSIONS_URL.format(cik=cik)
