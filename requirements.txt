@@ -1,0 +1,12 @@
+crewai>=0.80.0
+crewai-tools>=0.14.0
+openai>=1.40.0
+streamlit>=1.31.0
+python-dotenv>=1.0.1
+requests>=2.31.0
+pypdf>=4.0.0
+beautifulsoup4>=4.12.0
+trafilatura>=1.7.0
+tqdm>=4.66.0
+jsonschema>=4.22.0
+rank_bm25>=0.2.2
