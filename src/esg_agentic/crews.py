@@ -1,3 +1,4 @@
+import os
 from typing import List, Dict
 
 from crewai import Agent, Task, Crew, Process
@@ -13,7 +14,8 @@ def _truncate(text: str, max_chars: int = 12000) -> str:
 
 
 def build_crew(company_name: str, doc_summaries: List[Dict]) -> Crew:
-    llm = LLM(model="gpt-4o-mini", temperature=0.2)
+    openai_key = os.getenv("OPENAI_API_KEY")
+    llm = LLM(model="openai/gpt-4o-mini", temperature=0.2, api_key=openai_key)
 
     manager = Agent(
         role="Orchestrator",
