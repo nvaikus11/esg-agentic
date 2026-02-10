@@ -48,7 +48,12 @@ def build_crew(company_name: str, doc_summaries: List[Dict]) -> Crew:
 
     doc_context = "\n\n".join(
         [
-            f"Title: {d.get('title')}\nURL: {d.get('url')}\nExcerpt: {d.get('excerpt')}"
+            "Doc ID: {doc_id}\nTitle: {title}\nURL: {url}\nExcerpt: {excerpt}".format(
+                doc_id=d.get("doc_id"),
+                title=d.get("title"),
+                url=d.get("url"),
+                excerpt=d.get("excerpt"),
+            )
             for d in doc_summaries
         ]
     )
@@ -59,12 +64,12 @@ def build_crew(company_name: str, doc_summaries: List[Dict]) -> Crew:
             f"Review ESG-related documents for {company_name}.\n"
             "Create a concise research brief with key ESG evidence,"
             " missing data, and notable risks or controversies if mentioned.\n\n"
-            "Document excerpts:\n"
+            "Document excerpts (cite as [Doc ID]):\n"
             f"{doc_context}\n\n"
             "Return a JSON object with keys: key_evidence (list), gaps (list), risks (list),"
-            "and brief (string)."
+            "brief (string), and citations (list of {doc_id, claim})."
         ),
-        expected_output="JSON research brief with evidence, gaps, risks, and a short brief.",
+        expected_output="JSON research brief with evidence, gaps, risks, and citations.",
         agent=researcher,
     )
 
@@ -76,9 +81,9 @@ def build_crew(company_name: str, doc_summaries: List[Dict]) -> Crew:
             f"Use this rating guide as reference:\n{RATING_GUIDE}\n"
             "Return a JSON object with keys: initial_rating, weighted_score,"
             "e_score, s_score, g_score, summary, strengths (list), weaknesses (list),"
-            "evidence (list of short citations), and assumptions (list)."
+            "evidence (list of {doc_id, claim}), assumptions (list), and confidence (0-100)."
         ),
-        expected_output="JSON initial assessment with E/S/G scores, weighted score, rating, and evidence.",
+        expected_output="JSON initial assessment with E/S/G scores, weighted score, rating, evidence, and confidence.",
         agent=analyst,
     )
 
@@ -88,9 +93,10 @@ def build_crew(company_name: str, doc_summaries: List[Dict]) -> Crew:
             "Re-evaluate E/S/G scores if needed, and confirm or adjust the rating.\n"
             f"Rubric:\n{RUBRIC_GUIDE}\n"
             "Return a JSON object with keys: final_rating, weighted_score, e_score, s_score, g_score,"
-            "rationale, rating_meaning, improvement_actions (list), and differences_from_initial."
+            "rationale, rating_meaning, improvement_actions (list), differences_from_initial,"
+            "citations (list of {doc_id, claim}), and confidence (0-100)."
         ),
-        expected_output="JSON final assessment with rating, rationale, and improvement actions.",
+        expected_output="JSON final assessment with rating, rationale, citations, and confidence.",
         agent=reviewer,
     )
 

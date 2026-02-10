@@ -137,6 +137,16 @@ def _parse_and_validate(raw_text: str, schema: Dict, max_retries: int = 2) -> Tu
     return data if isinstance(data, dict) else {}, False
 
 
+def _confidence_score(doc_index: List[Dict]) -> int:
+    if not doc_index:
+        return 10
+    sec_docs = sum(1 for d in doc_index if d.get("source") == "SEC")
+    web_docs = sum(1 for d in doc_index if d.get("source") == "WEB")
+    base = min(70, len(doc_index) * 6)
+    coverage = min(20, (sec_docs * 6) + (web_docs * 2))
+    return min(95, base + coverage)
+
+
 def run_pipeline(
     company_name: str,
     ticker: Optional[str],
@@ -263,6 +273,8 @@ def run_pipeline(
         json.dump(url_cache, f, indent=2)
 
     doc_index = _rank_documents(doc_index, company_name)
+    for idx, doc in enumerate(doc_index, start=1):
+        doc["doc_id"] = f"D{idx:02d}"
 
     doc_index_path = os.path.join(output_dir, "doc_index.json")
     with open(doc_index_path, "w", encoding="utf-8") as f:
@@ -270,7 +282,7 @@ def run_pipeline(
 
     doc_summaries = doc_index[: min(len(doc_index), 12)]
     if not doc_summaries:
-        doc_summaries = [{"title": "No documents", "url": "", "excerpt": ""}]
+        doc_summaries = [{"doc_id": "D00", "title": "No documents", "url": "", "excerpt": ""}]
 
     log("Running crewAI for research and rating...")
     crew = build_crew(company_name=company_name, doc_summaries=doc_summaries)
@@ -282,12 +294,23 @@ def run_pipeline(
 
     research_schema = {
         "type": "object",
-        "required": ["key_evidence", "gaps", "risks", "brief"],
+        "required": ["key_evidence", "gaps", "risks", "brief", "citations"],
         "properties": {
             "key_evidence": {"type": "array", "items": {"type": "string"}},
             "gaps": {"type": "array", "items": {"type": "string"}},
             "risks": {"type": "array", "items": {"type": "string"}},
             "brief": {"type": "string"},
+            "citations": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "doc_id": {"type": "string"},
+                        "claim": {"type": "string"},
+                    },
+                    "required": ["doc_id", "claim"],
+                },
+            },
         },
     }
     initial_schema = {
@@ -303,6 +326,7 @@ def run_pipeline(
             "weaknesses",
             "evidence",
             "assumptions",
+            "confidence",
         ],
         "properties": {
             "initial_rating": {"type": "string"},
@@ -313,8 +337,19 @@ def run_pipeline(
             "summary": {"type": "string"},
             "strengths": {"type": "array", "items": {"type": "string"}},
             "weaknesses": {"type": "array", "items": {"type": "string"}},
-            "evidence": {"type": "array", "items": {"type": "string"}},
+            "evidence": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "doc_id": {"type": "string"},
+                        "claim": {"type": "string"},
+                    },
+                    "required": ["doc_id", "claim"],
+                },
+            },
             "assumptions": {"type": "array", "items": {"type": "string"}},
+            "confidence": {"type": "number"},
         },
     }
     final_schema = {
@@ -329,6 +364,8 @@ def run_pipeline(
             "rating_meaning",
             "improvement_actions",
             "differences_from_initial",
+            "citations",
+            "confidence",
         ],
         "properties": {
             "final_rating": {"type": "string"},
@@ -340,12 +377,28 @@ def run_pipeline(
             "rating_meaning": {"type": "string"},
             "improvement_actions": {"type": "array", "items": {"type": "string"}},
             "differences_from_initial": {"type": "string"},
+            "citations": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "doc_id": {"type": "string"},
+                        "claim": {"type": "string"},
+                    },
+                    "required": ["doc_id", "claim"],
+                },
+            },
+            "confidence": {"type": "number"},
         },
     }
 
     research_json, _ = _parse_and_validate(str(research_brief), research_schema)
     initial_json, _ = _parse_and_validate(str(initial_assessment), initial_schema)
     final_json, _ = _parse_and_validate(str(final_assessment), final_schema)
+
+    computed_confidence = _confidence_score(doc_index)
+    initial_json.setdefault("confidence", computed_confidence)
+    final_json.setdefault("confidence", computed_confidence)
 
     research_brief_path = os.path.join(output_dir, "research_brief.json")
     initial_assessment_path = os.path.join(output_dir, "initial_assessment.json")
@@ -381,5 +434,6 @@ def run_pipeline(
         "final_rationale": final_json.get("rationale", str(final_assessment)),
         "rating_meaning": final_json.get("rating_meaning", ""),
         "improvement_actions": final_json.get("improvement_actions", []),
+        "confidence": final_json.get("confidence", computed_confidence),
         "rating_guide": RATING_GUIDE,
     }

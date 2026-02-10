@@ -52,6 +52,9 @@ if run_btn:
     st.subheader("Final Rating")
     st.write(result.get("final_rating", "N/A"))
 
+    st.subheader("Confidence")
+    st.write(result.get("confidence", ""))
+
     st.subheader("Why This Rating")
     st.write(result.get("final_rationale", ""))
 
